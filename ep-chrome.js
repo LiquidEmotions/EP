@@ -245,3 +245,10 @@ const refreshTicker = () => { const t = document.getElementById("epcTrack"); if(
 window.addEventListener("le-data-updated", refreshTicker);
 if(typeof leUpdateCartBadges === "function"){ leUpdateCartBadges(); leUpdateWishlistBadges(); }
 })();
+
+/* extras (trust strip, compare, home sections, popups) live in ep-plus.css / ep-plus.js, loaded on every page */
+(function(){
+  if(document.querySelector('script[src^="ep-plus.js"]')) return;
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "ep-plus.css?v=1"; document.head.appendChild(l);
+  const s = document.createElement("script"); s.src = "ep-plus.js?v=1"; document.body.appendChild(s);
+})();

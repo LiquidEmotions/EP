@@ -18,6 +18,8 @@ function sizesOf(f, mode){
     if(partialsOnly) return k === "partial" && !leIsSoldOut(f.id, sz);
     if(mode === "decants") return k === "decant" || k === "partial";
     if(mode === "bottles") return k === "bottle" || k === "tester" || k === "vial";
+    if(mode === "testers") return k === "tester";
+    if(mode === "vials") return k === "vial";
     return true;
   });
 }
@@ -51,22 +53,49 @@ function media(f){
   const img = f.image ? `<img src="${esc(f.image)}" alt="${esc(f.house + " " + f.name)}" loading="lazy" onerror="this.remove()">` : "";
   return `<span class="mono-tile" style="background:${esc(f.color || "#5B5470")}">${initials(f)}</span>${img}`;
 }
+/* ---- card extras: discount badge, tester grading line, second photo, quick add, compare ---- */
+function discountOf(f, mode){
+  let best = 0;
+  sizesOf(f, mode).forEach(sz => {
+    if(leIsSoldOut(f.id, sz)) return;
+    const b = leBottleInfo(f.id, sz), price = f.prices[sz];
+    if(b && b.mrp > price) best = Math.max(best, Math.round((b.mrp - price) / b.mrp * 100));
+  });
+  return best;
+}
+function testerLine(f, mode){
+  const sz = sizesOf(f, mode).filter(s2 => leSizeKind(s2) === "tester" && !leIsSoldOut(f.id, s2));
+  if(!sz.length) return "";
+  const k = sizesOf(f, mode).filter(s2 => leSizeKind(s2) !== "tester" && !leIsSoldOut(f.id, s2)).length;
+  if(k) return "";                       // mixed card (bottle + tester): the picker shows the grading
+  return rowNote(f, sz[0]);
+}
+function altImage(f){ return f.image2 || (Array.isArray(f.images) && f.images[1]) || ""; }
+const cmpIds = () => { try{ return JSON.parse(sessionStorage.getItem("ep_cmp") || "[]"); }catch(e){ return []; } };
 function cardHtml(f, mode){
   const p = fromPrice(f, mode), wished = leIsWishlisted(f.id), full = f.house + " " + f.name;
   const soon = f.comingSoon && !(MODE === "bottles");
   const priceTxt = soon ? "" : (p.many ? "from " : "") + leFormatPrice(p.min);
+  const open = sizesOf(f, mode).filter(sz => !leIsSoldOut(f.id, sz));
+  const one = !soon && !p.soldOut && open.length === 1 ? open[0] : "";
   const btn = soon ? `<button class="btn btn-ghost btn-block" type="button" data-action="pick">${esc(leComingLabel(f))}</button>`
     : p.soldOut ? `<button class="btn btn-ghost btn-block" type="button" data-action="pick">Sold out · view sizes</button>`
+    : one ? `<button class="btn btn-block" type="button" data-action="quick" data-size="${esc(one)}">Add to cart</button>`
     : `<button class="btn btn-block" type="button" data-action="pick">Choose size</button>`;
+  const pct = soon || p.soldOut ? 0 : discountOf(f, mode);
+  const alt = altImage(f);
+  const tl = soon ? "" : testerLine(f, mode);
   return `<article class="card${p.soldOut ? " soldout" : ""}" data-id="${esc(f.id)}">
   <button class="wish-btn${wished ? " on" : ""}" type="button" data-action="wish" aria-pressed="${wished}" aria-label="Wishlist: ${esc(full)}">${wished ? "♥" : "♡"}</button>
-  <button class="card-media" type="button" data-action="pick" aria-label="Sizes for ${esc(full)}">${media(f)}${p.soldOut && !soon ? '<span class="soldout-tag">Sold out</span>' : ""}</button>
+  <button class="card-media" type="button" data-action="pick" aria-label="Sizes for ${esc(full)}">${media(f)}${alt ? `<img class="alt-img" src="${esc(alt)}" alt="" loading="lazy" onerror="this.remove()">` : ""}${pct >= 5 ? `<span class="disc-badge">${pct}% off</span>` : ""}${p.soldOut && !soon ? '<span class="soldout-tag">Sold out</span>' : ""}</button>
   <div class="card-body">
     <div class="tags">${tagsHtml(f, mode)}</div>
     <div class="card-house">${esc(f.house)}${f.isNew ? ' <span class="new-tag">New</span>' : ""}</div>
     <h3 class="card-name"><button type="button" data-action="pick">${esc(f.name)}</button></h3>
+    ${tl ? `<div class="card-sub">${esc(tl)}</div>` : ""}
     <div class="card-line"><span class="price-wrap"><span class="price num">${esc(priceTxt)}</span></span></div>
     ${btn}
+    ${soon ? "" : `<label class="cmp-pick"><input type="checkbox" data-action="cmp"${cmpIds().includes(f.id) ? " checked" : ""}> Compare</label>`}
   </div></article>`;
 }
 
@@ -130,7 +159,7 @@ function renderPicker(){
     const q = leCartQtyFor(f.id, sz), cap = leMaxQtyFor(sz);
     const b = leBottleInfo(f.id, sz), price = f.prices[sz];
     const mrp = b && b.mrp > price ? `<s>${leFormatPrice(b.mrp)}</s>` : "";
-    const act = sold ? `<span class="pk-sold">${esc(f.comingSoon ? leComingLabel(f) : leUnavailableLabel(f.id, sz))}</span>`
+    const act = sold ? `<span class="pk-soldwrap"><span class="pk-sold">${esc(f.comingSoon ? leComingLabel(f) : leUnavailableLabel(f.id, sz))}</span>${f.comingSoon ? "" : `<a class="pk-notify" target="_blank" rel="noopener" href="https://wa.me/917982410620?text=${encodeURIComponent("Hi! Please tell me when " + f.house + " " + f.name + " (" + leSizeLabel(sz, f.id) + ") is back in stock.")}">Notify me</a>`}</span>`
       : q > 0 ? `<span class="pk-step"><button type="button" data-act="dec" data-size="${esc(sz)}" aria-label="Less">−</button><span>${q}</span><button type="button" data-act="inc" data-size="${esc(sz)}" aria-label="More"${q >= cap ? " disabled" : ""}>+</button></span>`
       : `<button class="pk-add" type="button" data-act="add" data-size="${esc(sz)}">Add</button>`;
     const note = rowNote(f, sz);
@@ -185,6 +214,11 @@ function wireCards(container, getMode){
     const card = b.closest(".card"); if(!card) return;
     const id = card.dataset.id;
     if(b.dataset.action === "pick") openPicker(id, getMode ? getMode() : MODE);
+    if(b.dataset.action === "quick"){
+      const done = leAddToCart(id, b.dataset.size);
+      leUpdateCartBadges();
+      if(done !== false){ b.textContent = "Added ✓"; setTimeout(() => { b.textContent = "Add to cart"; }, 1600); }
+    }
     if(b.dataset.action === "wish"){
       leToggleWishlist(id);
       const on = leIsWishlisted(id);
@@ -282,10 +316,18 @@ function tagsOf(f){
 }
 fetch("ep-tags.json", { cache: "no-store" }).then(r => r.ok ? r.json() : {}).then(j => { delete j._about; TAG_OVERRIDE = j || {}; TAG_CACHE.clear(); window.dispatchEvent(new Event("ep-tags-loaded")); }).catch(() => {});
 
+function testerBoxOk(f, want){
+  return sizesOf(f).some(sz => {
+    if(leSizeKind(sz) !== "tester" || leIsSoldOut(f.id, sz)) return false;
+    const b = leBottleInfo(f.id, sz) || {};
+    return want === "box" ? b.box !== false : b.box === false;
+  });
+}
+const BUDGETS = [2000, 3000, 5000];
 function initShop(){
   const grid = $("#grid"); if(!grid) return;
   const qs = new URLSearchParams(location.search);
-  const state = { q: qs.get("q") || "", type: qs.get("type") || "All", cat: qs.get("cat") || "All", brand: qs.get("brand") || "All", fam: qs.get("family") || "All", occ: qs.get("occasion") || "All", sort: "new", stock: "All" };
+  const state = { q: qs.get("q") || "", type: qs.get("type") || "All", cat: qs.get("cat") || "All", brand: qs.get("brand") || "All", fam: qs.get("family") || "All", occ: qs.get("occasion") || "All", sort: "new", stock: "All", under: parseInt(qs.get("under"), 10) || 0, box: qs.get("box") || "All" };
   const TYPE_TABS = MODE === "decants" ? [["All", "All decants"], ["partial", "Partials only"]] : MODE === "bottles"
     ? [["All", "All bottles"], ["bottle", "New (BNIB)"], ["tester", "Testers"], ["vial", "Vials"]]
     : [["All", "All"], ["decant", "Decants"], ["partial", "Partials"], ["bottle", "Bottles"], ["tester", "Testers"], ["vial", "Vials"]];
@@ -299,10 +341,14 @@ function initShop(){
       && (state.brand === "All" || f.house === state.brand)
       && (state.fam === "All" || tagsOf(f).fam.has(state.fam))
       && (state.occ === "All" || tagsOf(f).occ.has(state.occ))
+      && (!state.under || (!fromPrice(f).soldOut && fromPrice(f).min <= state.under))
+      && (state.box === "All" || testerBoxOk(f, state.box))
       && toks.every(t => norm(f.house + " " + f.name + " " + notesText(f)).includes(t)));
     const price = f => fromPrice(f).min;
     const order = new Map(FRAGRANCES.map((f, i) => [f.id, i]));
+    const gone = f => fromPrice(f).soldOut ? 1 : 0;    // sold-out perfumes always sink to the bottom
     a.sort((x, y) => {
+      if(gone(x) !== gone(y)) return gone(x) - gone(y);
       if(state.sort === "plow") return price(x) - price(y);
       if(state.sort === "phigh") return price(y) - price(x);
       if(state.sort === "az") return (x.house + x.name).localeCompare(y.house + y.name);
@@ -322,10 +368,14 @@ function initShop(){
       tabs.innerHTML = tabHtml.length < 2 && state.type === "All" ? "" : tabHtml.join("");
     }
     const cats = ["All", "Middle Eastern", "Designer", "Niche"].filter(c => c === "All" || all.some(f => leHouseCategory(f.house) === c));
-    $("#catRow").innerHTML = cats.map(c => `<button type="button" class="chip${state.cat === c ? " active" : ""}" data-cat="${c}">${c}</button>`).join("");
+    $("#catRow").innerHTML = cats.map(c => `<button type="button" class="chip${state.cat === c ? " active" : ""}" data-cat="${c}">${c}</button>`).join("")
+      + `<span class="chip-gap" aria-hidden="true"></span>` + BUDGETS.map(n => `<button type="button" class="chip${state.under === n ? " active" : ""}" data-under="${n}">Under ${leFormatPrice(n)}</button>`).join("");
     const brands = [...new Set(all.filter(f => state.cat === "All" || leHouseCategory(f.house) === state.cat).map(f => f.house))].sort((a, b) => a.localeCompare(b));
     const bs = $("#brandSel"); bs.innerHTML = `<option value="All">All brands</option>` + brands.map(b => `<option${b === state.brand ? " selected" : ""}>${esc(b)}</option>`).join("");
     if(!$("#famSel")) bs.insertAdjacentHTML("afterend", `<select id="famSel" class="sort-select" aria-label="Fragrance family"></select><select id="occSel" class="sort-select" aria-label="Occasion"></select>`);
+    const hasTester = all.some(f => sizesOf(f).some(sz => leSizeKind(sz) === "tester"));
+    if(hasTester && !$("#boxSel")) $("#occSel").insertAdjacentHTML("afterend", `<select id="boxSel" class="sort-select" aria-label="Tester condition"></select>`);
+    if($("#boxSel")) $("#boxSel").innerHTML = `<option value="All">Any tester condition</option><option value="box"${state.box === "box" ? " selected" : ""}>Testers with box</option><option value="nobox"${state.box === "nobox" ? " selected" : ""}>Testers without box</option>`;
     const famCount = k => all.filter(f => tagsOf(f).fam.has(k)).length, occCount = k => all.filter(f => tagsOf(f).occ.has(k)).length;
     $("#famSel").innerHTML = `<option value="All">All families</option>` + FAMILIES.filter(([k]) => famCount(k) || k === state.fam).map(([k, l]) => `<option value="${k}"${k === state.fam ? " selected" : ""}>${l} (${famCount(k)})</option>`).join("");
     $("#occSel").innerHTML = `<option value="All">Any occasion</option>` + OCCASIONS.filter(([k]) => occCount(k) || k === state.occ).map(([k, l]) => `<option value="${k}"${k === state.occ ? " selected" : ""}>${l} (${occCount(k)})</option>`).join("");
@@ -347,12 +397,15 @@ function initShop(){
   const q = $("#q"); q.value = state.q;
   q.addEventListener("input", () => { state.q = q.value; render(); });
   $("#shopTabs") && $("#shopTabs").addEventListener("click", e => { const b = e.target.closest("[data-type]"); if(b){ state.type = b.dataset.type; render(); toResults(); } });
-  $("#catRow").addEventListener("click", e => { const b = e.target.closest("[data-cat]"); if(b){ state.cat = b.dataset.cat; state.brand = "All"; render(); toResults(); } });
+  $("#catRow").addEventListener("click", e => {
+    const u = e.target.closest("[data-under]"); if(u){ const n = +u.dataset.under; state.under = state.under === n ? 0 : n; render(); toResults(); return; }
+    const b = e.target.closest("[data-cat]"); if(b){ state.cat = b.dataset.cat; state.brand = "All"; render(); toResults(); }
+  });
   $("#brandSel").addEventListener("change", e => { state.brand = e.target.value; render(); toResults(); });
   $("#sortSel").addEventListener("change", e => { state.sort = e.target.value; render(); toResults(); });
-  document.addEventListener("change", e => { if(e.target.id === "famSel"){ state.fam = e.target.value; render(); toResults(); } else if(e.target.id === "occSel"){ state.occ = e.target.value; render(); toResults(); } });
+  document.addEventListener("change", e => { if(e.target.id === "boxSel"){ state.box = e.target.value; render(); toResults(); } else if(e.target.id === "famSel"){ state.fam = e.target.value; render(); toResults(); } else if(e.target.id === "occSel"){ state.occ = e.target.value; render(); toResults(); } });
   window.addEventListener("ep-tags-loaded", render);
-  grid.addEventListener("click", e => { if(e.target.id === "clr"){ e.preventDefault(); state.q = ""; q.value = ""; state.type = "All"; state.cat = "All"; state.brand = "All"; state.fam = "All"; state.occ = "All"; render(); toResults(); } });
+  grid.addEventListener("click", e => { if(e.target.id === "clr"){ e.preventDefault(); state.q = ""; q.value = ""; state.type = "All"; state.cat = "All"; state.brand = "All"; state.fam = "All"; state.occ = "All"; state.under = 0; state.box = "All"; render(); toResults(); } });
   wireCards(grid);
   window.addEventListener("le-data-updated", render);
   render();
@@ -426,5 +479,5 @@ function openFromLink(){
 
 initShop(); initHome(); initBrands();
 openFromLink(); window.addEventListener("le-data-updated", openFromLink);
-window.EP = { openPicker, closePicker, cardHtml, wireCards };
+window.EP = { openPicker, closePicker, cardHtml, wireCards, sizesOf, visible, fromPrice, tagsOf, esc, norm, BUDGETS, FAMILIES, notesText, rowNote };
 })();

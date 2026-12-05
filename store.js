@@ -2712,6 +2712,47 @@ function leFetchPartials(){
     .catch(() => fallback());
 }
 
+/* ============================================================
+   Decant price drops
+   The tracker script (le-decant-price-tracker.gs) writes every recent price cut into the
+   "DecantDrops" tab: Brand | Perfume | Size | Was | Now | Dropped On. Nothing is typed by hand.
+   ============================================================ */
+const LE_DROPS_TAB = "DecantDrops";
+const LE_DROPS_URL = "https://docs.google.com/spreadsheets/d/" + LE_SHEET_ID +
+  "/gviz/tq?tqx=out:csv&headers=1&sheet=" + encodeURIComponent(LE_DROPS_TAB);
+function leParseDropRows(csvRows){
+  let cols = null; const out = [];
+  csvRows.forEach(r => {
+    const cells = r.map(c => (c || "").trim());
+    if(!cols){
+      const low = cells.map(c => c.toLowerCase());
+      const bi = low.indexOf("brand"), pi = low.indexOf("perfume"), si = low.indexOf("size"), wi = low.indexOf("was"), di = low.indexOf("dropped on");
+      if(bi > -1 && pi > -1 && si > -1 && wi > -1 && di > -1) cols = { brand: bi, name: pi, size: si, was: wi, dropped: di };
+      return;
+    }
+    const m = /^(\d+(?:\.\d+)?)/.exec(cells[cols.size] || ""); const was = parseInt((cells[cols.was] || "").replace(/[^0-9]/g, ""), 10);
+    if(!cells[cols.brand] || !cells[cols.name] || !m || !(was > 0)) return;
+    out.push({ brand: cells[cols.brand], name: cells[cols.name], size: m[1] + "ml", was, dropped: cells[cols.dropped] || "" });
+  });
+  return cols ? out : null;   // null = tab missing or not in the expected format
+}
+function leFetchDrops(){
+  const fallback = () => {
+    try{ const c = JSON.parse(localStorage.getItem(LE_SHEET_CACHE_KEY) || "null"); return c && c.drops ? c.drops : []; }catch(e){ return []; }
+  };
+  return fetch(LE_DROPS_URL, { cache: "no-store" })
+    .then(r => { if(!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .then(t => leParseDropRows(leParseCsv(t)) || fallback())
+    .catch(() => fallback());
+}
+function leApplyDrops(rows){
+  LE_ALL_FRAGRANCES.forEach(f => { f.drops = {}; });
+  (rows || []).forEach(d => {
+    const f = LE_ALL_FRAGRANCES.find(x => leSheetMatches(x, d));
+    if(f) f.drops[d.size] = { was: d.was, dropped: d.dropped };
+  });
+}
+
 function leApplySheetData(data){
   const unmatched = [];
   const present = new Set();
@@ -2763,6 +2804,7 @@ function leApplySheetData(data){
     mergedKeys.sort((x, y) => (leSizeRank(x) - leSizeRank(y)) || (parseFloat(x) - parseFloat(y))).forEach(sz => { sorted[sz] = merged[sz]; });
     f.prices = sorted;
   });
+  leApplyDrops(data.drops);
   const bottleResult = epApplyBottles(data.bottles, present);
   if(unmatched.length && typeof console !== "undefined"){
     console.info("[Liquid Emotions] Sheet rows not matched to a perfume on the site:", unmatched);
@@ -2881,6 +2923,7 @@ function epParseBottleRows(csvRows){
     out.push({
       id: get(r, "id") || leSlug(house + " " + name) + (type === "tester" ? "-tester" : type === "vial" ? "-vial" : ""),
       house, name, type, ml, price, mrp: mrp > price ? mrp : 0,
+      was: parseInt(get(r, "was price").replace(/[^0-9]/g, ""), 10) || 0, dropped: get(r, "price dropped on"),
       inStock: !(/^(no|n|0|false|sold)/.test(stock)),
       added: get(r, "date added"), gender: get(r, "for"), season: get(r, "season"),
       box: box ? !/^(no|n|0|false)/.test(box) : undefined, condition: get(r, "condition"),
@@ -2940,7 +2983,7 @@ function epApplyBottles(rows, present){
     list.forEach(r => {
       const k = r.ml + "ml-" + (r.type === "tester" ? "T" : r.type === "vial" ? "V" : "B");
       f.prices[k] = r.price;
-      f.bottles[k] = { kind: r.type, ml: r.ml, mrp: r.mrp || 0, box: r.box, condition: r.condition || "" };
+      f.bottles[k] = { kind: r.type, ml: r.ml, mrp: r.mrp || 0, box: r.box, condition: r.condition || "", was: r.was || 0, dropped: r.dropped || "" };
       if(!r.inStock) (f.soldSizes = f.soldSizes || []).push(k);
     });
     /* a bottle added recently makes the perfume "new" as well, even when its decant was listed long ago */
@@ -3036,8 +3079,9 @@ function leSyncSheet(){
       .then(text => {
         const data = leParseSheetRows(leParseCsv(text));
         if(data.rows.length < LE_SHEET_MIN_ROWS) throw new Error("only " + data.rows.length + " usable rows (header row not found?)");
-        return Promise.all([leFetchCatalogue(), leFetchPartials(), leFetchBottles()]).then(([catalogue, partials, bottles]) => {
+        return Promise.all([leFetchCatalogue(), leFetchPartials(), leFetchBottles(), leFetchDrops()]).then(([catalogue, partials, bottles, drops]) => {
           data.catalogue = catalogue;
+          data.drops = drops || [];
           data.partials = partials || [];
           data.bottles = bottles || [];
           const before = leSheetSnapshot();

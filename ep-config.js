@@ -7,6 +7,9 @@ window.EP_CONFIG = {
   /* Shown in the thin trust strip under the header. Leave 0 to hide it until you have a real number. */
   ordersCount: 0,
 
+  /* How many days a price drop stays highlighted on the site after the tracker spots it. */
+  priceDropDays: 14,
+
   /* "Someone bought ... 12 minutes ago" popups. Keep false until the orders script has a "recent" action;
      the popups only ever show real orders, never made-up ones. */
   recentOrders: false,

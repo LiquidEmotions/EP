@@ -51,7 +51,8 @@ function compare(){
     const kinds = f => { const k = new Set(Object.keys(f.prices || {}).filter(sz => !leIsSoldOut(f.id, sz)).map(leSizeKind)); const t = { decant: "Decants", partial: "Partial", vial: "Vials", tester: "Tester", bottle: "New bottle" }; return [...k].map(x => t[x]).join(", "); };
     const sizes = f => Object.keys(f.prices || {}).filter(sz => !leIsSoldOut(f.id, sz)).map(sz => {
       const b = leBottleInfo(f.id, sz); const mrp = b && b.mrp > f.prices[sz] ? `<s>${money(b.mrp)}</s>` : "";
-      return `${esc(leSizeLabel(sz, f.id))}: <b>${money(f.prices[sz])}</b>${mrp}`;
+      const ml = EP.mlOf(f, sz), dr = EP.dropOf(f, sz);
+      return `${esc(leSizeLabel(sz, f.id))}: <b>${money(f.prices[sz])}</b>${dr ? `<s>${money(dr.was)}</s>` : mrp}${ml ? ` <small>(${EP.fmtMl(f.prices[sz] / ml)}/ml)</small>` : ""}`;
     }).join("<br>");
     const note = k => f => esc(f.notes ? list(f.notes[k]) : "");
     sheet.innerHTML = `<div class="epp-sheet-h"><h3>Compare</h3><button type="button" data-c="close" aria-label="Close">×</button></div>
@@ -109,6 +110,15 @@ function home(){
     EP.wireCards(r, () => "all");
   }
   function draw(){
+    const dr = $("#eppDrops");
+    if(dr){
+      const hits = FRAGRANCES.filter(f => EP.visible(f, "all") && EP.bestDrop(f)).sort((a, b) => EP.bestDrop(b).pct - EP.bestDrop(a).pct).slice(0, 8);
+      dr.hidden = !hits.length;
+      if(hits.length){
+        dr.innerHTML = `<div class="epp-sec-h"><h2>Price drops</h2><a href="shop.html?drops=1">View all →</a></div><p class="epp-sec-sub">Prices that just came down. They go back to normal after a while, so don't wait.</p><div class="epp-row${hits.length > 4 ? "" : " fit"}">${hits.map(f => EP.cardHtml(f, "all")).join("")}</div>`;
+        EP.wireCards($(".epp-row", dr), () => "all");
+      }
+    }
     row($("#eppTesters"), "New testers", "Same scent as the retail bottle, in a plain box. Every one says whether it has its box.", "bottles.html?type=tester", "testers");
     row($("#eppVials"), "Try it by the vial", "Official vials of the big names, so you can wear a scent for days before you own it.", "bottles.html?type=vial", "vials");
   }

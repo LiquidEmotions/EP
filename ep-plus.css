@@ -12,7 +12,7 @@
 @media (max-width:700px){.epp-strip ul{justify-content:flex-start;gap:18px}}
 
 /* card extras */
-.card-media .disc-badge{position:absolute;left:8px;bottom:8px;z-index:2;background:var(--seal,#8B1E3F);color:#fff;font-weight:600;font-size:.82rem;padding:4px 9px;border-radius:3px;letter-spacing:.01em}
+.card-media .disc-badge{position:absolute;right:8px;bottom:8px;z-index:2;background:var(--seal,#8B1E3F);color:#fff;font-weight:600;font-size:.82rem;padding:4px 9px;border-radius:3px;letter-spacing:.01em}
 .card-media .alt-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s}
 @media (hover:hover){.card:hover .card-media .alt-img{opacity:1}}
 .card-sub{font-size:.8rem;color:var(--ink-soft,#5B5470);margin-top:-2px}
@@ -77,3 +77,12 @@
 .epp-pop button{position:absolute;top:4px;right:6px;border:0;background:none;font-size:1.1rem;cursor:pointer;color:var(--p-soft)}
 @media (max-width:520px){.epp-pop{bottom:78px}}
 @media (prefers-reduced-motion:reduce){.epp-pop,.card-media .alt-img{transition:none}}
+
+/* per-ml and price drops */
+.card-media .drop-badge{position:absolute;left:8px;bottom:8px;z-index:2;background:#1F6B4A;color:#fff;font-weight:600;font-size:.78rem;padding:4px 9px;border-radius:3px}
+.card .was{color:var(--ink-soft,#5B5470);font-weight:400;font-size:.85rem;margin-left:8px}
+.card-ml{font-size:.8rem;color:var(--ink-soft,#5B5470);margin:-4px 0 8px}
+.pk-ml{display:block;font-weight:400;font-size:.76rem;color:var(--ink-soft,#5B5470)}
+.pk-drop{display:block;font-weight:600;font-size:.76rem;color:#1F6B4A}
+.chip[data-drops]{border-color:#1F6B4A;color:#1F6B4A}
+.chip[data-drops].active{background:#1F6B4A;color:#fff}

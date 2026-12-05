@@ -104,7 +104,7 @@ function cardHtml(f, mode){
   const soon = f.comingSoon && !(MODE === "bottles");
   const priceTxt = soon ? "" : (p.many ? "from " : "") + leFormatPrice(p.min);
   const open = sizesOf(f, mode).filter(sz => !leIsSoldOut(f.id, sz));
-  const one = !soon && !p.soldOut && open.length === 1 ? open[0] : "";
+  const one = !soon && !p.soldOut && open.length === 1 && sizesOf(f, mode).length === 1 ? open[0] : "";
   const btn = soon ? `<button class="btn btn-ghost btn-block" type="button" data-action="pick">${esc(leComingLabel(f))}</button>`
     : p.soldOut ? `<button class="btn btn-ghost btn-block" type="button" data-action="pick">Sold out · view sizes</button>`
     : one ? `<button class="btn btn-block" type="button" data-action="quick" data-size="${esc(one)}">Add to cart</button>`
@@ -392,6 +392,22 @@ function initShop(){
     });
     return a;
   };
+  /* Decants page: perfumes grouped brand by brand (Middle Eastern, then Designer, then Niche), like Liquid Emotions.
+     Brands start closed; any search or filter opens every matching brand. */
+  const GROUP = MODE === "decants";
+  const openBrands = new Set();
+  const filtering = () => !!(state.q || state.type !== "All" || state.cat !== "All" || state.brand !== "All" || state.fam !== "All" || state.occ !== "All" || state.under || state.box !== "All" || state.drops);
+  const CAT_ORDER = ["Middle Eastern", "Designer", "Niche"];
+  function groupedHtml(items){
+    const by = new Map();
+    items.forEach(f => { if(!by.has(f.house)) by.set(f.house, []); by.get(f.house).push(f); });
+    const rank = h => { const i = CAT_ORDER.indexOf(leHouseCategory(h)); return i < 0 ? 9 : i; };
+    const names = [...by.keys()].sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b));
+    const auto = filtering() || !!(window.EP_CONFIG && window.EP_CONFIG.decantGroupsOpen);
+    const isOpen = n => auto || openBrands.has(n);
+    const bar = auto ? "" : `<div class="brand-bar"><button type="button" class="brand-toggle" data-bgrp="${names.every(isOpen) ? "close" : "open"}">${names.every(isOpen) ? "Collapse all brands" : "Expand all brands"}</button></div>`;
+    return bar + names.map(n => `<details class="brand-grp" data-brand="${esc(n)}"${isOpen(n) ? " open" : ""}><summary><span class="bg-name">${esc(n)}</span><small class="bg-cat">${esc(leHouseCategory(n) || "")}</small><span class="bg-count">${by.get(n).length}</span></summary><div class="grid brand-grid">${by.get(n).map(f => cardHtml(f)).join("")}</div></details>`).join("");
+  }
   const render = () => {
     const all = base();
     const tabs = $("#shopTabs");
@@ -420,7 +436,8 @@ function initShop(){
     partialsOnly = state.type === "partial";
     const items = list();
     $("#resultCount").innerHTML = items.length + (items.length === 1 ? " perfume" : " perfumes") + (state.fam !== "All" || state.occ !== "All" ? ' <small class="ep-filter-note">· matched from listed notes</small>' : "");
-    grid.innerHTML = items.length ? items.map(f => cardHtml(f)).join("") : `<div class="empty" style="grid-column:1/-1">No perfumes match. <a href="#" id="clr">Clear filters</a></div>`;
+    grid.innerHTML = !items.length ? `<div class="empty" style="grid-column:1/-1">No perfumes match. <a href="#" id="clr">Clear filters</a></div>`
+      : GROUP ? groupedHtml(items) : items.map(f => cardHtml(f)).join("");
     partialsOnly = false;
   };
   /* After a filter is tapped, glide down to the results (just under the sticky header). Typing in the search box does not scroll. */
@@ -444,6 +461,12 @@ function initShop(){
   $("#sortSel").addEventListener("change", e => { state.sort = e.target.value; render(); toResults(); });
   document.addEventListener("change", e => { if(e.target.id === "boxSel"){ state.box = e.target.value; render(); toResults(); } else if(e.target.id === "famSel"){ state.fam = e.target.value; render(); toResults(); } else if(e.target.id === "occSel"){ state.occ = e.target.value; render(); toResults(); } });
   window.addEventListener("ep-tags-loaded", render);
+  grid.addEventListener("click", e => {
+    const sm = e.target.closest(".brand-grp > summary");
+    if(sm){ const d = sm.parentElement; if(d.open) openBrands.delete(d.dataset.brand); else openBrands.add(d.dataset.brand); }   // the click flips it after this runs
+    const g = e.target.closest("[data-bgrp]");
+    if(g){ if(g.dataset.bgrp === "open") grid.querySelectorAll(".brand-grp").forEach(d => openBrands.add(d.dataset.brand)); else openBrands.clear(); render(); return; }
+  });
   grid.addEventListener("click", e => { if(e.target.id === "clr"){ e.preventDefault(); state.q = ""; q.value = ""; state.type = "All"; state.cat = "All"; state.brand = "All"; state.fam = "All"; state.occ = "All"; state.under = 0; state.box = "All"; state.drops = false; render(); toResults(); } });
   wireCards(grid);
   window.addEventListener("le-data-updated", render);

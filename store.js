@@ -2767,7 +2767,8 @@ function leApplySheetData(data){
     }
     if(!f){ unmatched.push(row.brand + " — " + row.name); return; }
     present.add(f.id);
-    const merged = Object.assign({}, f.prices);
+    const merged = Object.assign({}, f._decantStash || {}, f.prices);     // _decantStash: decant sizes set aside while the perfume had no row in the sheet
+    f._decantStash = null;
     Object.keys(merged).forEach(sz => { if(leIsPartial(sz) || leIsBottle(sz)) delete merged[sz]; });   // partials and bottles are re-read from the sheets each time
     Object.keys(row.prices).forEach(sz => { if(ORDER.includes(sz)) merged[sz] = row.prices[sz]; });
     /* Sold out: the size stays visible (with its last known price) but can't be ordered. */
@@ -2805,6 +2806,7 @@ function leApplySheetData(data){
     f.prices = sorted;
   });
   leApplyDrops(data.drops);
+  const decantRows = new Set(present);          // perfumes that really have a row in the Decants tab
   const bottleResult = epApplyBottles(data.bottles, present);
   if(unmatched.length && typeof console !== "undefined"){
     console.info("[Liquid Emotions] Sheet rows not matched to a perfume on the site:", unmatched);
@@ -2817,6 +2819,18 @@ function leApplySheetData(data){
   const known = LE_ALL_FRAGRANCES.filter(f => !f.hidden);
   const keep = known.filter(f => present.has(f.id));
   const trusted = data.rows.length >= LE_SHEET_MIN_ROWS && keep.length >= known.length * 0.6;
+  /* A perfume deleted from the Decants tab must lose its decant sizes even when it stays on the site
+     because of a bottle, tester or vial (the sizes the site ships with are only a starting point). */
+  if(trusted) LE_ALL_FRAGRANCES.forEach(f => {
+    if(decantRows.has(f.id) || f.fromSheet && f.bottleOnly) return;
+    const stash = f._decantStash || {};
+    Object.keys(f.prices || {}).forEach(k => { const kd = leSizeKind(k); if(kd === "decant" || kd === "partial"){ stash[k] = f.prices[k]; delete f.prices[k]; } });
+    f._decantStash = stash;
+    f.soldSizes = (f.soldSizes || []).filter(k => f.prices[k] !== undefined);
+    f.partials = {};
+    const left = Object.keys(f.prices);
+    f.soldOut = !!f.comingSoon || (left.length > 0 && left.every(k => f.soldSizes.includes(k) || (f.heldSizes || []).includes(k)));
+  });
   const shown = trusted ? keep : known;
   FRAGRANCES.length = 0;
   shown.forEach(f => FRAGRANCES.push(f));

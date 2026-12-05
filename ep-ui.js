@@ -102,7 +102,7 @@ const cmpIds = () => { try{ return JSON.parse(sessionStorage.getItem("ep_cmp") |
 function cardHtml(f, mode){
   const p = fromPrice(f, mode), wished = leIsWishlisted(f.id), full = f.house + " " + f.name;
   const soon = f.comingSoon && !(MODE === "bottles");
-  const priceTxt = soon ? "" : (p.many ? "from " : "") + leFormatPrice(p.min);
+  const priceTxt = soon || p.soldOut ? "" : (p.many ? "from " : "") + leFormatPrice(p.min);   // sold out: no price shown
   const open = sizesOf(f, mode).filter(sz => !leIsSoldOut(f.id, sz));
   const one = !soon && !p.soldOut && open.length === 1 && sizesOf(f, mode).length === 1 ? open[0] : "";
   const btn = soon ? `<button class="btn btn-ghost btn-block" type="button" data-action="pick">${esc(leComingLabel(f))}</button>`
@@ -196,7 +196,7 @@ function renderPicker(){
       : q > 0 ? `<span class="pk-step"><button type="button" data-act="dec" data-size="${esc(sz)}" aria-label="Less">−</button><span>${q}</span><button type="button" data-act="inc" data-size="${esc(sz)}" aria-label="More"${q >= cap ? " disabled" : ""}>+</button></span>`
       : `<button class="pk-add" type="button" data-act="add" data-size="${esc(sz)}">Add</button>`;
     const note = rowNote(f, sz);
-    return `<div class="pk-row"><div><span class="pk-size">${esc(leSizeLabel(sz, f.id))}</span>${note ? `<span class="pk-note">${esc(note)}</span>` : ""}${q >= cap && cap < 5 ? `<span class="pk-max">Max ${cap} per order</span>` : ""}</div><div class="pk-price num">${leFormatPrice(price)}${mrp}${dr ? `<span class="pk-drop">↓ ${dr.pct}% price drop</span>` : ""}${ml ? `<span class="pk-ml">${fmtMl(price / ml)}/ml</span>` : ""}</div>${act}</div>`;
+    return `<div class="pk-row"><div><span class="pk-size">${esc(leSizeLabel(sz, f.id))}</span>${note ? `<span class="pk-note">${esc(note)}</span>` : ""}${q >= cap && cap < 5 ? `<span class="pk-max">Max ${cap} per order</span>` : ""}</div><div class="pk-price num">${sold ? "" : leFormatPrice(price) + mrp}${!sold && dr ? `<span class="pk-drop">↓ ${dr.pct}% price drop</span>` : ""}${!sold && ml ? `<span class="pk-ml">${fmtMl(price / ml)}/ml</span>` : ""}</div>${act}</div>`;
   }).join("")}</div>`).join("") + soldBottleGroup;
   const top = Math.max.apply(null, sizes.map(sz => f.prices[sz]));
   const emi = top >= EP_EMI_MIN ? `<div class="pk-info">💳 EMI available at checkout on eligible credit cards (orders ₹3,000 and above).</div>` : "";

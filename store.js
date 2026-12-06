@@ -1580,6 +1580,22 @@ const HOUSE_CATEGORY = {
 function leHouseCategory(house){
   return HOUSE_CATEGORY[house];
 }
+/* Turns whatever is typed in the sheet into one of the three categories ("" if it is not one of them):
+   "middle eastern", "Middle-East", "Arabic", "Designer perfumes", "NICHE" ... */
+function leNormCategory(t){
+  const x = String(t || "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+  if(!x) return "";
+  if(/\b(middle|east|eastern|arab|arabic|arabian|oud|gulf|dubai)\b/.test(x)) return "Middle Eastern";
+  if(/\bdesign/.test(x)) return "Designer";
+  if(/\bniche|luxury|artisan/.test(x)) return "Niche";
+  return "";
+}
+/* A brand takes its category from the sheet, never from code: the NewPerfumes "Category" column first,
+   then the section heading its Decants-tab row sits under. Brands already known are left alone. */
+function leLearnCategory(house, ...sources){
+  if(!house || HOUSE_CATEGORY[house]) return;
+  for(const src of sources){ const c = leNormCategory(src); if(c){ HOUSE_CATEGORY[house] = c; return; } }
+}
 
 /* ============================================================
    Config
@@ -2416,6 +2432,7 @@ function leParseSheetRows(csvRows){
     const a = (r[0] || "").trim(), b = (r[1] || "").trim();
     const c2 = (r[2] || "").trim();
     if(!a && !b && c2 && !/^\d/.test(c2) && !/ml$/i.test(c2)) section = c2;
+    else { const only = r.map(x => (x || "").trim()).filter(Boolean); if(only.length === 1 && leNormCategory(only[0])) section = only[0]; }
     if(b.toLowerCase() === "perfume"){
       sizes = [];
       for(let c = 2; c < r.length; c++){
@@ -2516,7 +2533,8 @@ function leParseCatalogueRows(csvRows){
         const find = (...keys) => low.findIndex(c => keys.some(k => c.includes(k)));
         cols = { brand: bi, name: pi, link: fi, top: find("top"), heart: find("heart", "middle"),
                  base: find("base"), inspired: find("inspired", "smells"), gender: find("gender"),
-                 season: find("season"), added: find("added", "date"), image: find("image", "photo") };
+                 season: find("season"), added: find("added", "date"), image: find("image", "photo"),
+                 category: find("category", "segment") };
       }
       return;
     }
@@ -2524,7 +2542,7 @@ function leParseCatalogueRows(csvRows){
     if(!brand || !name) return;
     const g = k => cols[k] > -1 ? (cells[cols[k]] || "") : "";
     out.push({ brand, name, link: g("link"), top: g("top"), heart: g("heart"), base: g("base"),
-               inspired: g("inspired"), gender: g("gender"), season: g("season"), added: g("added"), image: g("image") });
+               inspired: g("inspired"), gender: g("gender"), season: g("season"), added: g("added"), image: g("image"), category: g("category") });
   });
   return cols ? out : null;   // null = tab missing or not in the expected format
 }
@@ -2644,7 +2662,7 @@ function leCreateFromCatalogue(row, catalogue){
     prices: {}, fromSheet: true
   };
   leFillFromCatalogue(f, entry);
-  if(!HOUSE_CATEGORY[f.house] && row.section) HOUSE_CATEGORY[f.house] = row.section;
+  leLearnCategory(f.house, entry.category, row.section);
   LE_ALL_FRAGRANCES.push(f);
   FRAGRANCES.push(f);
   return f;
@@ -2760,6 +2778,7 @@ function leApplySheetData(data){
   data.rows.forEach(row => {
     let f = LE_ALL_FRAGRANCES.find(x => leSheetMatches(x, row));
     if(!f) f = leCreateFromCatalogue(row, data.catalogue);
+    if(f){ const ce = (data.catalogue || []).find(c => leSheetMatches({ name: c.name, house: c.brand, id: "" }, row)); leLearnCategory(f.house, ce && ce.category, row.section); }
     else if(f.fromSheet && data.catalogue){
       /* Created earlier (e.g. from the copy saved on this phone): refresh its details. */
       const entry = data.catalogue.find(c => leSheetMatches({ name: c.name, house: c.brand, id: "" }, row));
@@ -2937,7 +2956,7 @@ function epParseBottleRows(csvRows){
     out.push({
       id: get(r, "id") || leSlug(house + " " + name) + (type === "tester" ? "-tester" : type === "vial" ? "-vial" : ""),
       house, name, type, ml, price, mrp: mrp > price ? mrp : 0,
-      was: parseInt(get(r, "was price").replace(/[^0-9]/g, ""), 10) || 0, dropped: get(r, "price dropped on"),
+      category: get(r, "category"), was: parseInt(get(r, "was price").replace(/[^0-9]/g, ""), 10) || 0, dropped: get(r, "price dropped on"),
       inStock: !(/^(no|n|0|false|sold)/.test(stock)),
       added: get(r, "date added"), gender: get(r, "for"), season: get(r, "season"),
       box: box ? !/^(no|n|0|false)/.test(box) : undefined, condition: get(r, "condition"),
@@ -2993,6 +3012,7 @@ function epApplyBottles(rows, present){
       LE_ALL_FRAGRANCES.push(f);
       created.push(f.name);
     }
+    leLearnCategory(f.house, ...list.map(r => r.category));      // optional "Category" column in the Enigma stock sheet
     f.bottles = f.bottles || {};
     list.forEach(r => {
       const k = r.ml + "ml-" + (r.type === "tester" ? "T" : r.type === "vial" ? "V" : "B");

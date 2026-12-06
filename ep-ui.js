@@ -62,7 +62,12 @@ function tagsHtml(f, mode){
   const kinds = new Set(sizesOf(f, mode).map(leSizeKind));
   const t = [];
   if(kinds.has("decant")) t.push('<span class="tag t-decant">Decants</span>');
-  if(kinds.has("partial")) t.push('<span class="tag t-decant">Partial</span>');
+  if(kinds.has("partial")){
+    /* partials show their size right on the card, e.g. "Partial 45ml" or "Tester partial 30ml" */
+    const ps = sizesOf(f, mode).filter(sz => leSizeKind(sz) === "partial" && !leIsSoldOut(f.id, sz)).sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
+    ps.slice(0, 3).forEach(sz => t.push(`<span class="tag t-partial">${esc(leSizeLabel(sz, f.id))}</span>`));
+    if(ps.length > 3) t.push(`<span class="tag t-partial">+${ps.length - 3} more</span>`);
+  }
   /* The sealed bottle is judged from ALL of the perfume's sizes, not just the ones this page lists
      (the decants page only lists decants, so it would otherwise never see the bottle). */
   const allSizes = Object.keys(f.prices || {});

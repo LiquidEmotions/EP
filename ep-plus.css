@@ -98,3 +98,5 @@
 .brand-grp .brand-grid{margin:0 0 18px}
 .brand-bar{grid-column:1/-1;text-align:right}
 .brand-toggle{border:0;background:none;color:var(--seal,#8B1E3F);text-decoration:underline;cursor:pointer;font:inherit;font-size:.88rem;padding:4px 0}
+
+.tag.t-partial{color:#6B3F7A;border-color:#D9C4E0;background:#F4ECF7}

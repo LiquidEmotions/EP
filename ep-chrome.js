@@ -249,6 +249,6 @@ if(typeof leUpdateCartBadges === "function"){ leUpdateCartBadges(); leUpdateWish
 /* extras (trust strip, compare, home sections, popups) live in ep-plus.css / ep-plus.js, loaded on every page */
 (function(){
   if(document.querySelector('script[src^="ep-plus.js"]')) return;
-  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "ep-plus.css?v=3"; document.head.appendChild(l);
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "ep-plus.css?v=4"; document.head.appendChild(l);
   const s = document.createElement("script"); s.src = "ep-plus.js?v=3"; document.body.appendChild(s);
 })();
